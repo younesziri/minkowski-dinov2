@@ -5,21 +5,11 @@ Every generator has the signature  f(n, d, rng) -> array of shape (n, d).
 import numpy as np
 
 
-def random_basis(d, r, rng):
-    """d x r matrix with orthonormal columns: a random r-dim subspace of R^d."""
-    return np.linalg.qr(rng.standard_normal((d, r)))[0]
-
-
-# ---------- synthetic sets ----------
+#synthetic sets 
 
 def isotropic(n, d, rng):
     """No structure at all: the floor."""
     return rng.standard_normal((n, d))
-
-
-def low_rank(n, d, rng, r=9):
-    """Gaussian on a random 9-dim subspace: low rank, no polytope."""
-    return rng.standard_normal((n, r)) @ random_basis(d, r, rng).T
 
 
 def mixture(n, d, rng, k=12):
@@ -56,26 +46,16 @@ def noisy_simplex(n, d, rng, corners=10, noise=0.25):
     return X + noise * X.std() * rng.standard_normal((n, d))
 
 
-def curved_sheet(n, d, rng):
-    """Swiss roll (a smooth, connected 2-D surface) rotated into R^d: no archetypes."""
-    u = rng.uniform(1.5 * np.pi, 4.5 * np.pi, n)
-    v = rng.uniform(0, 10, n)
-    roll = np.stack([u * np.cos(u), u * np.sin(u), v], axis=1)
-    return roll @ random_basis(d, 3, rng).T
-
-
 SYNTHETIC = {
     "isotropic": isotropic,
-    "low_rank": low_rank,
     "mixture": mixture,
     "full_sum": full_sum,
     "sparse_sum": sparse_sum,
     "noisy_simplex": noisy_simplex,
-    "curved_sheet": curved_sheet,
 }
 
 
-# ---------- LayerNorm ----------
+#LayerNorm 
 
 def layernorm(X, gamma=None, beta=None, eps=1e-6):
     """Centre each row, divide by its std, then apply gamma and beta if given.
@@ -89,7 +69,7 @@ def layernorm(X, gamma=None, beta=None, eps=1e-6):
     return Y
 
 
-# ---------- surrogates ----------
+# surrogates fo dino
 
 def gaussian_like(X, n, rng):
     """n samples from a Gaussian with the mean and covariance of X."""
@@ -98,10 +78,10 @@ def gaussian_like(X, n, rng):
 
 
 def gaussian_like_image(X, rng):
-    """Per-image surrogate: same mean, covariance and rank as one image's tokens.
-    With Xc = U S Vt, sample  mu + z S Vt / sqrt(n-1),  z standard normal."""
-    n = len(X)
+    """Per-image surrogate with EXACTLY the mean and covariance of one image's tokens.
+    With X - mu = U S Vt, keep S and Vt and replace U by a random centred orthonormal Q."""
     mu = X.mean(axis=0)
     _, S, Vt = np.linalg.svd(X - mu, full_matrices=False)
-    z = rng.standard_normal((n, len(S)))
-    return mu + (z * S) @ Vt / np.sqrt(n - 1)
+    z = rng.standard_normal((len(X), len(S)))
+    Q = np.linalg.qr(z - z.mean(axis=0))[0]
+    return mu + (Q * S) @ Vt
