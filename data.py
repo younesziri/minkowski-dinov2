@@ -5,7 +5,7 @@ Every generator has the signature  f(n, d, rng) -> array of shape (n, d).
 import numpy as np
 
 
-#synthetic sets 
+# ---------- synthetic sets ----------
 
 def isotropic(n, d, rng):
     """No structure at all: the floor."""
@@ -38,11 +38,11 @@ def sparse_sum(n, d, rng, tiles=12, corners=4, active=2):
     return X
 
 
-def noisy_simplex(n, d, rng, corners=10, noise=0.25):
-    """One tile: Dirichlet mixtures of 10 archetypes, plus Gaussian noise whose
-    std is 25% of the signal's per-coordinate std."""
+def noisy_simplex(n, d, rng, alpha=1.0, corners=10, noise=0.25):
+    """One tile: Dirichlet(alpha) mixtures of 10 archetypes, plus Gaussian noise whose
+    std is 25% of the signal's std.  Small alpha puts points near the corners."""
     A = rng.standard_normal((corners, d))
-    X = rng.dirichlet(np.ones(corners), size=n) @ A
+    X = rng.dirichlet(np.full(corners, alpha), size=n) @ A
     return X + noise * X.std() * rng.standard_normal((n, d))
 
 
@@ -51,11 +51,13 @@ SYNTHETIC = {
     "mixture": mixture,
     "full_sum": full_sum,
     "sparse_sum": sparse_sum,
-    "noisy_simplex": noisy_simplex,
+    "simplex_a0.1": lambda n, d, rng: noisy_simplex(n, d, rng, alpha=0.1),
+    "simplex_a0.3": lambda n, d, rng: noisy_simplex(n, d, rng, alpha=0.3),
+    "simplex_a1": lambda n, d, rng: noisy_simplex(n, d, rng, alpha=1.0),
 }
 
 
-#LayerNorm 
+# ---------- LayerNorm ----------
 
 def layernorm(X, gamma=None, beta=None, eps=1e-6):
     """Centre each row, divide by its std, then apply gamma and beta if given.
@@ -69,7 +71,7 @@ def layernorm(X, gamma=None, beta=None, eps=1e-6):
     return Y
 
 
-# surrogates fo dino
+# ---------- surrogates ----------
 
 def gaussian_like(X, n, rng):
     """n samples from a Gaussian with the mean and covariance of X."""
