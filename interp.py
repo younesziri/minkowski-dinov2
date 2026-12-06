@@ -1,15 +1,5 @@
-"""Panel A: do chord midpoints stay as close to the data as fresh samples do?
-
-For a pair of tokens a, b with chord length L and midpoint m:
-  mid        = distance from m to the nearest token other than a and b
-  saturation = mid / (L/2)        (1: the midpoint is as far from the data as the endpoints)
-Calibration:
-  heldout    = distance from a fresh sample to its nearest token
-  ratio      = median(mid) / median(heldout)
-Convex support: ratio stays flat (or falls) as n grows.  Holes: ratio grows with n.
-
-Run:  python interp.py        ->  results/interp_d64.csv
-      python interp.py 768    ->  results/interp_d768.csv   (the confirmation run)
+"""Panel A on the synthetic sets: midpoint distance / held-out distance.
+python interp.py [d]   (d = 64 by default)
 """
 import csv
 import os
@@ -20,21 +10,18 @@ from sklearn.neighbors import NearestNeighbors
 
 from data import SYNTHETIC, layernorm
 
-SIZES = [10_000, 50_000, 200_000]
+SIZES = [10_000, 50_000, 200_000, 1_000_000]
 SEEDS = [0, 1, 2]
-D = int(sys.argv[1]) if len(sys.argv) > 1 else 64
 
 
-def interp_stats(X, rng, n_pairs=500, n_test=500):
-    idx = rng.permutation(len(X))
-    test, ref = X[idx[:n_test]], X[idx[n_test:]]
-    nn = NearestNeighbors(n_neighbors=3).fit(ref)
-
-    a = rng.integers(len(ref), size=n_pairs)
-    b = (a + rng.integers(1, len(ref), size=n_pairs)) % len(ref)    # b != a
-    dist, ind = nn.kneighbors((ref[a] + ref[b]) / 2)
-    not_endpoint = (ind != a[:, None]) & (ind != b[:, None])
-    mid = dist[np.arange(n_pairs), not_endpoint.argmax(axis=1)]     # first neighbour that is not a or b
+def chord_stats(nn, ref, test, a, b, group=None):
+    # nearest neighbour of the midpoint outside the groups of a and b
+    # (by default each point is its own group, so only a and b are skipped)
+    if group is None:
+        group = np.arange(len(ref))
+    dist, ind = nn.kneighbors((ref[a] + ref[b]) / 2, n_neighbors=2 * np.bincount(group).max() + 1)
+    ok = (group[ind] != group[a][:, None]) & (group[ind] != group[b][:, None])
+    mid = dist[np.arange(len(a)), ok.argmax(axis=1)]
     half = np.linalg.norm(ref[a] - ref[b], axis=1) / 2
 
     heldout = nn.kneighbors(test, n_neighbors=1)[0][:, 0]
@@ -42,18 +29,26 @@ def interp_stats(X, rng, n_pairs=500, n_test=500):
                 heldout=np.median(heldout), ratio=np.median(mid) / np.median(heldout))
 
 
+def interp_stats(X, rng, n_pairs=500, n_test=500):
+    idx = rng.permutation(len(X))
+    test, ref = X[idx[:n_test]], X[idx[n_test:]]
+    a = rng.integers(len(ref), size=n_pairs)
+    b = (a + rng.integers(1, len(ref), size=n_pairs)) % len(ref)
+    return chord_stats(NearestNeighbors(n_neighbors=3).fit(ref), ref, test, a, b)
+
+
 if __name__ == "__main__":
+    D = int(sys.argv[1]) if len(sys.argv) > 1 else 64
     rows = []
     for name, make in SYNTHETIC.items():
         for seed in SEEDS:
             for n in SIZES:
                 rng = np.random.default_rng(seed)
-                X = make(n + 500, D, rng).astype(np.float32)      # float32 halves memory
+                X = make(n + 500, D, rng).astype(np.float32)
                 for norm in ["raw", "ln"]:
                     r = interp_stats(layernorm(X) if norm == "ln" else X, rng)
                     rows.append(dict(dataset=name, norm=norm, seed=seed, n=n, **r))
-                    print(f"{name:14s} {norm:3s} seed {seed} n {n:7d}  "
-                          f"saturation {r['saturation']:.2f}  ratio {r['ratio']:.2f}")
+                    print(name, norm, seed, n, round(r["saturation"], 2), round(r["ratio"], 2))
 
     os.makedirs("results", exist_ok=True)
     with open(f"results/interp_d{D}.csv", "w", newline="") as f:
