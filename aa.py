@@ -1,9 +1,7 @@
-"""Panel B: is one image's point cloud more simplex-like than low rank alone explains?
+"""Panel B: archetypal analysis (AA) per image, between its two bounds.
 
-For p archetypes, errors as the fraction of variance unexplained (FVU):
-  PCA with p-1 components ,,  archetypal analysis with p ,  k-means with p
-  gap = (AA - PCA) / (k-means - PCA)     0: a perfect simplex,  1: no better than clustering
-
+PCA(p-1) <= AA(p) <= k-means(p), errors as fraction of variance unexplained
+gap = (AA - PCA) / (k-means - PCA): 0 for a perfect simplex, 1 for no better than clustering
 """
 import csv
 import os
@@ -14,14 +12,13 @@ from sklearn.cluster import KMeans
 from data import SYNTHETIC, layernorm
 
 PS = [3, 5, 10, 20]
-N_IMAGES = 20                  
-N, D = 256, 768                
-SEEDS = [0]                    
-N_ITER = 1000
+N_IMAGES = 20
+N, D = 256, 768
+SEEDS = [0]
 
 
 def simplex_rows(Y):
-    """Project each row of Y onto the probability simplex."""
+    # projection of each row onto the probability simplex (sort-based)
     U = -np.sort(-Y, axis=1)
     css = np.cumsum(U, axis=1) - 1
     r = (U - css / np.arange(1, Y.shape[1] + 1) > 0).sum(axis=1)
@@ -29,35 +26,35 @@ def simplex_rows(Y):
     return np.maximum(Y - theta[:, None], 0)
 
 
-def aa_fit(X, A, B, n_iter=N_ITER):
-    """Archetypal analysis: X ~ A @ (B @ X), rows of A and B on the simplex.
-    Alternating projected gradient with step 1/L, so the error never increases."""
+def aa_fit(X, A, B, n_iter=1000):
+    # X ~ A @ B @ X with rows of A and B on the simplex.
+    # Projected gradient with step 1/L, so the error can only go down.
     LX = np.linalg.norm(X, 2) ** 2
     for _ in range(n_iter):
-        Z = B @ X                                   # archetypes
+        Z = B @ X
         A = simplex_rows(A - (A @ Z - X) @ Z.T / np.linalg.norm(Z @ Z.T, 2))
-        R = A @ (B @ X) - X
-        B = simplex_rows(B - A.T @ R @ X.T / (np.linalg.norm(A.T @ A, 2) * LX))
+        B = simplex_rows(B - A.T @ (A @ Z - X) @ X.T / (np.linalg.norm(A.T @ A, 2) * LX))
+    return A, B
+
+
+def sq_error(X, A, B):
     return np.sum((A @ (B @ X) - X) ** 2)
 
 
 def three_errors(X, p, rng):
-    """FVU of PCA(p-1), AA(p) and k-means(p) for one image."""
     U, S, _ = np.linalg.svd(X - X.mean(axis=0), full_matrices=False)
-    X = U * S                       
+    X = U * S       # same points in 256 coordinates instead of 768
     total = np.sum(X ** 2)
     pca = np.sum(S[p - 1:] ** 2) / total
 
     km = KMeans(p, n_init=10, random_state=0).fit(X)
     kmeans = km.inertia_ / total
 
-    #the k-means solution (one-hot codes, archetypes = cluster means)
+    # two starts for AA: the k-means solution, and random points
     A = np.eye(p)[km.labels_]
-    B = A.T / A.sum(axis=0)[:, None]
-    warm = aa_fit(X, A, B)
-    #random tokens as archetypes, uniform codes
+    warm = sq_error(X, *aa_fit(X, A, A.T / A.sum(axis=0)[:, None]))
     B = np.eye(len(X))[rng.choice(len(X), p, replace=False)]
-    cold = aa_fit(X, np.full((len(X), p), 1 / p), B)
+    cold = sq_error(X, *aa_fit(X, np.full((len(X), p), 1 / p), B))
     aa = min(warm, cold) / total
 
     assert pca <= aa + 1e-9 and aa <= kmeans + 1e-9, (pca, aa, kmeans)
@@ -70,17 +67,16 @@ if __name__ == "__main__":
         for seed in SEEDS:
             rng = np.random.default_rng(seed)
             for image in range(N_IMAGES):
-                X = make(N, D, rng)                                 
+                X = make(N, D, rng)
                 for norm in ["raw", "ln"]:
                     for p in PS:
                         pca, aa, kmeans = three_errors(layernorm(X) if norm == "ln" else X, p, rng)
-                        gap = (aa - pca) / (kmeans - pca)
-                        rows.append(dict(dataset=name, norm=norm, seed=seed, image=image, p=p,
-                                         pca=pca, aa=aa, kmeans=kmeans, gap=gap))
+                        rows.append(dict(dataset=name, norm=norm, seed=seed, image=image, p=p, pca=pca,
+                                         aa=aa, kmeans=kmeans, gap=(aa - pca) / (kmeans - pca)))
             for norm in ["raw", "ln"]:
                 gaps = [np.median([r["gap"] for r in rows if r["dataset"] == name
                                    and r["norm"] == norm and r["p"] == p]) for p in PS]
-                print(f"{name:14s} {norm:3s}  median gap at p = {PS}: " + "  ".join(f"{g:.2f}" for g in gaps))
+                print(name, norm, "gap at p =", PS, np.round(gaps, 2))
 
     os.makedirs("results", exist_ok=True)
     with open("results/aa.csv", "w", newline="") as f:
