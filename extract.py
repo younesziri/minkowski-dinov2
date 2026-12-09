@@ -1,6 +1,7 @@
 """Last-layer DINOv2 patch tokens, before and after the final LayerNorm,
-for 5 ImageNet validation images per class. Run once on a Colab GPU.
-Needs the ILSVRC/imagenet-1k terms accepted on Hugging Face and huggingface_hub.login().
+for 5 ImageNet validation images per class. 
+.
+
 """
 import os
 
@@ -10,6 +11,7 @@ from datasets import load_dataset
 from torchvision import transforms
 
 PER_CLASS = 5
+
 N = 1000 * PER_CLASS
 BATCH = 100
 
@@ -37,6 +39,7 @@ def run(batch, i):
 
 
 count = np.zeros(1000, dtype=int)
+
 labels, batch = [], []
 for ex in load_dataset("ILSVRC/imagenet-1k", split="validation", streaming=True):
     if count[ex["label"]] == PER_CLASS:

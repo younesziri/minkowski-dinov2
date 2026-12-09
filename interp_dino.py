@@ -1,5 +1,5 @@
-"""Panel A on DINOv2 tokens and Gaussian surrogates.
-python interp_dino.py path/to/tokens   (needs ~50 GB of RAM for the 1M size)
+"""ppanel a on DINOv2 tokens and Gaussian surrogates
+
 """
 import csv
 import os

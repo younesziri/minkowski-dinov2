@@ -1,5 +1,5 @@
-"""Panel C: block structure in archetype co-activation, against a shuffled null.
-python blocks.py path/to/tokens
+"""Panel C: block structure in archetype co-activation, against a shuffled nul
+
 """
 import csv
 import os

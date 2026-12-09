@@ -1,5 +1,5 @@
-"""Panel B on DINOv2: each image against its own Gaussian surrogate.
-python aa_dino.py path/to/tokens
+"""Panel B on DINOv2: each image vs its own gaussian surrogate
+
 """
 import csv
 import os
