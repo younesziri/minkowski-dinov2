@@ -19,9 +19,6 @@ We study a recent example, the **Minkowski Representation Hypothesis (MRH)** pro
  
 This code accompanies a course report for *Geometric Data Analysis* (MVA, ENS Paris-Saclay, 2026), written with Gaspard Botté.
  
-![Toy example](figures/toy.png)
-![Figure 17 redrawn with controls](figures/fig17_paper_style.png)
- 
 ## What is in here
  
 ### 1. Calibration on synthetic data (`data.py`, `interp.py`, `aa.py`)
@@ -40,6 +37,10 @@ The synthetic sets have known structure: isotropic noise, a Gaussian mixture, a 
   - AA finds a simplex only when its corners are actually sampled.
   - LayerNorm erases the elbow, and a true Minkowski sum shows none.
  
+<p align="center"><img src="figures/toy.png" width="90%"></p>
+ 
+*The same effects in two dimensions. The hexagon is the Minkowski sum of the two dashed triangles. (a) With even mixing, the midpoint of two points lands near other points. (b) With peaked mixing, the points form clusters and the midpoint is far from all of them, although it is still inside the convex set. (c) LayerNorm sends the points onto a circle. (d) AA with six archetypes finds the hexagon's corners.*
+ 
 ### 2. DINOv2 tokens (`extract.py`, `interp_dino.py`, `aa_dino.py`, `blocks.py`)
  
 - **Data:** DINOv2-B/14 with registers, the last layer, the 256 patch tokens of 5,000 ImageNet validation images (5 per class), saved before and after the final LayerNorm.
@@ -51,13 +52,17 @@ The synthetic sets have known structure: isotropic noise, a Gaussian mixture, a 
 - **Panel B:** at p = 10, PCA leaves 27% of the variance, AA 33% and k-means 39%. For the per-image Gaussian, AA leaves 46% and k-means 62%. Its PCA is identical by construction, so the whole difference lies in k-means. AA is closer to PCA than for the Gaussian in 96–100% of images.
 - **Panel C:** with 100 archetypes on 50 images, the co-activation blocks are 3–4 times stronger than in the shuffled control. They are real, but clustered data produce blocks too.
  
+<p align="center"><img src="figures/fig17_paper_style.png" width="90%"></p>
+ 
+*Figure 17 of the paper redrawn with our DINOv2 tokens (top) and controls without Minkowski structure (bottom). Lines show the mean over 50 random pairs of tokens (A) and the median over images (B); shaded bands show the 25th to 75th percentiles.*
+ 
 ### 3. Figures
  
 - `toy_figure.py`: the four 2D toy panels (even vs peaked mixing, LayerNorm, AA).
-- `paper_style.py`: Figure 17 redrawn with our data (DINOv2 on top, controls below).
-- `figure.py`: a fuller quantitative figure (calibration and DINOv2), not used in the report.
+- `paper_style.py`: Figure 17 redrawn with our data (DINOv2 on top, controls below)
+- `figure.py`: a fuller quantitative figure (calibration and DINOv2).
  
-## Not done
+## Future work
  
 - running the same panels on a ViT with random weights (the attention argument for the MRH holds for any weights);
 - a Gaussian-mixture control fitted to the tokens;
