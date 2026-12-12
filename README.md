@@ -1,39 +1,71 @@
-# mrh: testing Figure 17 of "Into the Rabbit Hull" against null models
-
-The paper's only empirical evidence for the Minkowski Representation Hypothesis (MRH)
-is Figure 17. A diagnostic is evidence only if it looks different when MRH is false.
-We run the paper's diagnostics on synthetic data with known geometry (calibration),
-then on DINOv2 tokens next to Gaussian surrogates with the same mean and covariance.
-
-## Setup (Mac)
-
-    python3 -m venv .venv
-    source .venv/bin/activate
-    pip install -r requirements.txt
-
-## Files
-
-- `data.py`: synthetic sets, layernorm projection, Gaussian surrogates
-- `interp.py`: Panel A. Is the midpoint of two tokens as close to the data as a fresh
-  token is? ratio = midpoint distance / held-out distance, at n = 10k, 50k, 200k.
-  ~1 and flat: convex support. Growing with n: holes.
-- `aa.py`: Panel B. Per image, archetypal analysis (AA) against its two bounds,
-  PCA(p-1) <= AA(p) <= k-means(p). gap = (AA - PCA) / (k-means - PCA):
-  0 = a perfect simplex, 1 = no better than clustering.
-- `results/`: one CSV per script
-
-## Status
-
-- Stage 1 (synthetic calibration): done for panels A and B, seed 0 / 5 images.
-  - A: convex sets give ratio ~0.85-0.95, flat; sparse tiles and clusters give 1.9-3.5.
-    LayerNorm opens holes in convex sets. Panel A can only rule out the full-sum form of MRH.
-  - B: a simplex shows an elbow at p = 10 only if its corners are sampled (alpha = 0.1).
-    LayerNorm erases the elbow. A true Minkowski sum shows no elbow either.
-- Next: `extract.py` (DINOv2 tokens, pre- and post-norm), then both panels on DINOv2.
-- Panel C (blocks) is argued in the write-up, not run.
-
-## Protocol
-
-Euclidean distance, seeds 0 (development) and 0, 1, 2 (final), d = 64 for panel A,
-d = 768 with 256 points per image for panel B, p in {3, 5, 10, 20},
-errors as the fraction of variance unexplained.
+# Testing the Minkowski Representation Hypothesis in DINOv2
+ 
+Interpretability research increasingly makes claims about the *geometry* of neural representations: concepts as directions, as polytopes, as manifolds. These claims usually rest on a few geometric diagnostics. This project asks a simple question: **do those diagnostics actually detect the structure they are meant to detect?**
+ 
+We study a recent example, the **Minkowski Representation Hypothesis (MRH)** proposed in *Into the Rabbit Hull* (Fel et al., ICLR 2026). It states that a DINOv2 token is a sum of points taken from a few convex "tiles". Its empirical support relies on three diagnostics, the panels of the paper's Figure 17:
+ 
+- **A. Interpolation:** midpoints between tokens stay close to the data;
+- **B. Archetypal analysis:** a few archetypes per image reconstruct the tokens well;
+- **C. Co-activation:** archetypes form blocks when reordered.
+ 
+**Contributions**
+ 
+1. **Calibration.** We run the three diagnostics on synthetic data with known geometry. The interpolation test responds to clumping, not convexity: a true Minkowski sum can look like noise or like clusters, depending on how its tiles are sampled.
+2. **Controls on DINOv2.** We compare DINOv2 tokens with surrogates that have no Minkowski structure: Gaussians with the same mean and covariance, the same after LayerNorm, and shuffled codes.
+3. **Bounds for archetypal analysis.** We place AA between two references, PCA with p − 1 components and k-means with p centers, instead of comparing it with a globally trained SAE. With these bounds, the data show that DINOv2 tokens differ from their Gaussian counterpart mostly because they are much easier to cluster.
+4. **Theory.** We point out an ambiguity in the hypothesis's definition, show that its attention argument holds even for untrained weights and that LayerNorm is not affine, and give a counterexample to one step of a proof.
+ 
+**Takeaway:** the diagnostics cannot distinguish convex Minkowski structure from simple clustering. Testing the hypothesis needs experiments where it predicts something different.
+ 
+This code accompanies a course report for *Geometric Data Analysis* (MVA, ENS Paris-Saclay, 2026), written with Gaspard Botté.
+ 
+![Toy example](figures/toy.png)
+![Figure 17 redrawn with controls](figures/fig17_paper_style.png)
+ 
+## What is in here
+ 
+### 1. Calibration on synthetic data (`data.py`, `interp.py`, `aa.py`)
+ 
+The synthetic sets have known structure: isotropic noise, a Gaussian mixture, a full Minkowski sum of simplices (even or peaked mixing), a sparse sum (a few active tiles per point), and noisy simplices. Each one can also be passed through LayerNorm.
+ 
+- **Panel A** (`interp.py`): the ratio of the midpoint distance to the held-out distance, for n from 10k to 1M points, 3 seeds, d = 64.
+  - A full Minkowski sum with even mixing is **flat** (about 0.93), like plain noise.
+  - The same sum with peaked mixing **rises** (2.7 to 4.1), like clusters and sparse sums.
+  - So the panel measures clumping, not convexity.
+- **Panel B** (`aa.py`): archetypal analysis (AA) on each image, placed between two bounds,
+ 
+  $$\text{PCA}(p-1) \le \text{AA}(p) \le \text{k-means}(p),$$
+ 
+  with errors as the fraction of variance unexplained.
+  - AA finds a simplex only when its corners are actually sampled.
+  - LayerNorm erases the elbow, and a true Minkowski sum shows none.
+ 
+### 2. DINOv2 tokens (`extract.py`, `interp_dino.py`, `aa_dino.py`, `blocks.py`)
+ 
+- **Data:** DINOv2-B/14 with registers, the last layer, the 256 patch tokens of 5,000 ImageNet validation images (5 per class), saved before and after the final LayerNorm.
+- **Controls:**
+  - a Gaussian with the same mean and covariance, both global and per image (the per-image version matches the moments exactly);
+  - a Gaussian passed through DINOv2's own LayerNorm;
+  - codes shuffled between tokens (for panel C).
+- **Panel A:** the ratio rises slowly with n for DINOv2 (0.89 to 1.06 after LayerNorm, 0.86 to 1.02 before), while the Gaussian controls stay flat at about 0.85. Image-mates are excluded when measuring distances.
+- **Panel B:** at p = 10, PCA leaves 27% of the variance, AA 33% and k-means 39%. For the per-image Gaussian, AA leaves 46% and k-means 62%. Its PCA is identical by construction, so the whole difference lies in k-means. AA is closer to PCA than for the Gaussian in 96–100% of images.
+- **Panel C:** with 100 archetypes on 50 images, the co-activation blocks are 3–4 times stronger than in the shuffled control. They are real, but clustered data produce blocks too.
+ 
+### 3. Figures
+ 
+- `toy_figure.py`: the four 2D toy panels (even vs peaked mixing, LayerNorm, AA).
+- `paper_style.py`: Figure 17 redrawn with our data (DINOv2 on top, controls below).
+- `figure.py`: a fuller quantitative figure (calibration and DINOv2), not used in the report.
+ 
+## Not done
+ 
+- running the same panels on a ViT with random weights (the attention argument for the MRH holds for any weights);
+- a Gaussian-mixture control fitted to the tokens;
+- training an SAE to compare against directly.
+ 
+## References
+ 
+- T. Fel et al. *Into the Rabbit Hull: From Task-Relevant Concepts in DINO to Minkowski Geometry.* ICLR 2026.
+- M. Oquab et al. *DINOv2: Learning Robust Visual Features without Supervision.* TMLR 2024.
+- A. Cutler and L. Breiman. *Archetypal Analysis.* Technometrics 1994.
+- M. Mørup and L. K. Hansen. *Archetypal analysis for machine learning and data mining.* Neurocomputing 2012.
