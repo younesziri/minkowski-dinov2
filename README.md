@@ -10,14 +10,14 @@ We study a recent example, the **Minkowski Representation Hypothesis (MRH)** pro
  
 **Contributions**
  
-1. **Calibration.** We run the three diagnostics on synthetic data with known geometry. The interpolation test responds to clumping, not convexity: a true Minkowski sum can look like noise or like clusters, depending on how its tiles are sampled.
-2. **Controls on DINOv2.** We compare DINOv2 tokens with surrogates that have no Minkowski structure: Gaussians with the same mean and covariance, the same after LayerNorm, and shuffled codes.
-3. **Bounds for archetypal analysis.** We place AA between two references, PCA with p − 1 components and k-means with p centers, instead of comparing it with a globally trained SAE. With these bounds, the data show that DINOv2 tokens differ from their Gaussian counterpart mostly because they are much easier to cluster.
-4. **Theory.** We point out an ambiguity in the hypothesis's definition, show that its attention argument holds even for untrained weights and that LayerNorm is not affine, and give a counterexample to one step of a proof.
+1. **Calibration.** I run the three diagnostics on synthetic data with known geometry. The interpolation test responds to clumping, not convexity: a true Minkowski sum can look like noise or like clusters, depending on how its tiles are sampled.
+2. **Controls on DINOv2.** DINOv2 tokens are compared with surrogates that have no Minkowski structure: Gaussians with the same mean and covariance, the same after LayerNorm, and shuffled codes.
+3. **Bounds for archetypal analysis.** AA is placed between two references, PCA with p − 1 components and k-means with p centers, instead of being compared with a globally trained SAE. With these bounds, the data show that DINOv2 tokens differ from their Gaussian counterpart mostly because they are much easier to cluster.
+4. **Theory.** I point out an ambiguity in the hypothesis's definition, show that its attention argument holds even for untrained weights and that LayerNorm is not affine, and give a counterexample to one step of a proof.
  
 **Takeaway:** the diagnostics cannot distinguish convex Minkowski structure from simple clustering. Testing the hypothesis needs experiments where it predicts something different.
  
-This code accompanies a course report for *Geometric Data Analysis* (MVA, ENS Paris-Saclay, 2026), written with Gaspard Botté.
+Code and experiments by Younes Ziri. This repository accompanies a course report for Geometric Data Analysis (MVA, ENS Paris-Saclay, 2026), written with Gaspard Botté.
  
 ## What is in here
  
@@ -54,12 +54,12 @@ The synthetic sets have known structure: isotropic noise, a Gaussian mixture, a 
  
 <p align="center"><img src="figures/fig17_paper_style.png" width="90%"></p>
  
-*Figure 17 of the paper redrawn with our DINOv2 tokens (top) and controls without Minkowski structure (bottom). Lines show the mean over 50 random pairs of tokens (A) and the median over images (B); shaded bands show the 25th to 75th percentiles.*
+*Figure 17 of the paper redrawn with DINOv2 tokens (top) and controls without Minkowski structure (bottom). Lines show the mean over 50 random pairs of tokens (A) and the median over images (B); shaded bands show the 25th to 75th percentiles.*
  
 ### 3. Figures
  
 - `toy_figure.py`: the four 2D toy panels (even vs peaked mixing, LayerNorm, AA).
-- `paper_style.py`: Figure 17 redrawn with our data (DINOv2 on top, controls below)
+- `paper_style.py`: Figure 17 redrawn (DINOv2 on top, controls below)
 - `figure.py`: a fuller quantitative figure (calibration and DINOv2).
  
 ## Future work
